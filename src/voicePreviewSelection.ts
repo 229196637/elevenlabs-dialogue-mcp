@@ -6,6 +6,10 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import * as crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+
+/** 模块所在目录的绝对路径（不受 cwd 影响） */
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /** 单个预览缓存条目 */
 export interface PreviewEntry {
@@ -26,8 +30,8 @@ export interface PreviewSession {
 /** 缓存文件整体结构 */
 type CacheData = Record<string, PreviewSession>;
 
-/** 默认缓存文件路径 */
-const DEFAULT_CACHE_PATH = path.resolve("outputs", "voice-preview-cache.json");
+/** 默认缓存文件路径（基于项目根目录 outputs/，不依赖 cwd） */
+const DEFAULT_CACHE_PATH = path.resolve(__dirname, "..", "outputs", "voice-preview-cache.json");
 
 /** JSON 文件读写存储 */
 class PreviewStore {

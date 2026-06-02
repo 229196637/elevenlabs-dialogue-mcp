@@ -5,12 +5,16 @@
  */
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { fileURLToPath } from "node:url";
+
+/** 模块所在目录的绝对路径（不受 cwd 影响） */
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /** 映射数据形状 */
 export type CharacterVoiceRecord = Record<string, string>;
 
-/** 默认持久化文件路径 */
-const DEFAULT_MAP_PATH = path.resolve("outputs", "character-voice-map.json");
+/** 默认持久化文件路径（基于项目根目录 outputs/，不依赖 cwd） */
+const DEFAULT_MAP_PATH = path.resolve(__dirname, "..", "outputs", "character-voice-map.json");
 
 /** JSON 文件读写存储 */
 class MapStore {
