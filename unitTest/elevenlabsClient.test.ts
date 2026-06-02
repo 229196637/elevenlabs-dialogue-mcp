@@ -7,7 +7,7 @@ import {
   getUser, getSubscription, listModels,
   listVoices, getVoice, getVoiceSettings,
   updateVoice, updateVoiceSettings, deleteVoice,
-  textToSpeech, convertDialogue, designVoicePreviews, createVoiceFromPreview,
+  convertDialogue, designVoicePreviews, createVoiceFromPreview,
   listHistory, getHistoryItem, downloadHistoryAudio,
   downloadHistoryItems, deleteHistoryItem,
   listSharedVoices, addSharedVoice,
@@ -211,21 +211,8 @@ describe("elevenlabsClient", () => {
 
   // ---- 生成 ----
 
-  describe("textToSpeech", () => {
-    it("应正确调用 TTS API", async () => {
-      const mockAudio = new Uint8Array([0, 1, 2]);
-      vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
-        ok: true,
-        arrayBuffer: () => Promise.resolve(mockAudio.buffer),
-      }));
-
-      const result = await textToSpeech({ voiceId: "v1", text: "Hello" });
-      expect(result).toBeInstanceOf(Buffer);
-    });
-  });
-
   describe("convertDialogue", () => {
-    it("应正确调用 Dialogue API", async () => {
+    it("应正确调用 Dialogue API（/v1/text-to-dialogue）", async () => {
       const mockAudio = new Uint8Array([0, 1, 2]);
       vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
         ok: true,
@@ -237,6 +224,33 @@ describe("elevenlabsClient", () => {
         model_id: "eleven_v3",
       });
       expect(result).toBeInstanceOf(Buffer);
+
+      const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+      const url = fetchMock.mock.calls[0][0] as string;
+      expect(url).toContain("/v1/text-to-dialogue");
+      // 不走 /convert 子路径
+      expect(url).not.toContain("/convert");
+    });
+
+    it("output_format 应作为 query 参数而不出现在 body 中", async () => {
+      const mockAudio = new Uint8Array([0, 1, 2]);
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+        ok: true,
+        arrayBuffer: () => Promise.resolve(mockAudio.buffer),
+      }));
+
+      await convertDialogue({
+        inputs: [{ text: "Hi", voice_id: "v1" }],
+        output_format: "mp3_44100_128",
+      });
+
+      const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+      const url = fetchMock.mock.calls[0][0] as string;
+      expect(url).toContain("output_format=mp3_44100_128");
+
+      // body 中不应包含 output_format
+      const bodyStr = fetchMock.mock.calls[0][1].body as string;
+      expect(bodyStr).not.toContain("output_format");
     });
   });
 

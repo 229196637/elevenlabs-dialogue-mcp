@@ -16,7 +16,6 @@ import {
   UpdateVoiceSettingsSchema,
   DeleteVoiceSchema,
   // 生成
-  TextToSpeechSchema,
   TextToDialogueSchema,
   DesignVoicePreviewsSchema,
   CreateVoiceFromPreviewSchema,
@@ -32,6 +31,11 @@ import {
   // 本地文件
   ListLocalAudioSchema,
   DeleteLocalAudioSchema,
+  // 角色映射表
+  SetCharacterVoiceSchema,
+  GetCharacterVoiceSchema,
+  ListCharacterVoicesSchema,
+  DeleteCharacterVoiceSchema,
 } from "../src/toolSchemas.js";
 
 // ---- 账户与模型 ----
@@ -151,32 +155,22 @@ describe("DeleteVoiceSchema", () => {
 
 // ---- 生成 ----
 
-describe("TextToSpeechSchema", () => {
-  it("应通过合法参数的校验", () => {
-    const result = TextToSpeechSchema.parse({
-      voiceId: "v1",
-      text: "Hello world",
-    });
-    expect(result.voiceId).toBe("v1");
-    expect(result.modelId).toBe("eleven_multilingual_v2");
-    expect(result.outputFormat).toBe("mp3_44100_128");
-    expect(result.applyTextNormalization).toBe("auto");
-  });
-
-  it("应在缺少 text 时抛出错误", () => {
-    expect(() =>
-      TextToSpeechSchema.parse({ voiceId: "v1" })
-    ).toThrow();
-  });
-});
-
 describe("TextToDialogueSchema", () => {
-  it("应通过合法参数的校验", () => {
+  it("应通过合法参数的校验（voice_id）", () => {
     const result = TextToDialogueSchema.parse({
       inputs: [{ text: "Hello", voice_id: "voice123" }],
     });
     expect(result.inputs).toHaveLength(1);
     expect(result.modelId).toBe("eleven_v3");
+    expect(result.languageCode).toBe("cmn");
+  });
+
+  it("应通过合法参数的校验（characterName）", () => {
+    const result = TextToDialogueSchema.parse({
+      inputs: [{ text: "你好", characterName: "哪吒" }],
+    });
+    expect(result.inputs).toHaveLength(1);
+    expect(result.inputs[0].characterName).toBe("哪吒");
   });
 
   it("应在 inputs 为空时抛出错误", () => {
@@ -190,6 +184,15 @@ describe("TextToDialogueSchema", () => {
     }));
     expect(() => TextToDialogueSchema.parse({ inputs: tooMany })).toThrow();
   });
+
+  it("应在 modelId 不为 eleven_v3 时抛出错误", () => {
+    expect(() =>
+      TextToDialogueSchema.parse({
+        inputs: [{ text: "Hi" }],
+        modelId: "eleven_multilingual_v2",
+      })
+    ).toThrow();
+  });
 });
 
 describe("DesignVoicePreviewsSchema", () => {
@@ -198,7 +201,15 @@ describe("DesignVoicePreviewsSchema", () => {
       voiceDescription: "A warm and friendly female voice for narration",
     });
     expect(result.autoGenerateText).toBe(true);
-    expect(result.modelId).toBe("eleven_multilingual_ttv_v2");
+    expect(result.modelId).toBe("eleven_ttv_v3");
+  });
+
+  it("应接受 characterName 参数", () => {
+    const result = DesignVoicePreviewsSchema.parse({
+      voiceDescription: "A warm and friendly female voice for narration",
+      characterName: "哪吒",
+    });
+    expect(result.characterName).toBe("哪吒");
   });
 
   it("应在 description 少于 20 字符时抛出错误", () => {
@@ -354,6 +365,64 @@ describe("DeleteLocalAudioSchema", () => {
     expect(() =>
       DeleteLocalAudioSchema.parse({
         filename: "test.mp3",
+        confirm: false as unknown as true,
+      })
+    ).toThrow();
+  });
+});
+
+// ---- 角色映射表 ----
+
+describe("SetCharacterVoiceSchema", () => {
+  it("应通过合法参数的校验", () => {
+    const result = SetCharacterVoiceSchema.parse({
+      characterName: "哪吒",
+      voiceId: "v_nezha",
+    });
+    expect(result.characterName).toBe("哪吒");
+    expect(result.voiceId).toBe("v_nezha");
+  });
+
+  it("应在缺少字段时抛出错误", () => {
+    expect(() =>
+      SetCharacterVoiceSchema.parse({ characterName: "哪吒" })
+    ).toThrow();
+    expect(() =>
+      SetCharacterVoiceSchema.parse({ voiceId: "v1" })
+    ).toThrow();
+  });
+});
+
+describe("GetCharacterVoiceSchema", () => {
+  it("应通过合法参数的校验", () => {
+    const result = GetCharacterVoiceSchema.parse({ characterName: "哪吒" });
+    expect(result.characterName).toBe("哪吒");
+  });
+
+  it("应在缺少 characterName 时抛出错误", () => {
+    expect(() => GetCharacterVoiceSchema.parse({})).toThrow();
+  });
+});
+
+describe("ListCharacterVoicesSchema", () => {
+  it("应接受空对象", () => {
+    expect(() => ListCharacterVoicesSchema.parse({})).not.toThrow();
+  });
+});
+
+describe("DeleteCharacterVoiceSchema", () => {
+  it("应在 confirm=true 时通过", () => {
+    const result = DeleteCharacterVoiceSchema.parse({
+      characterName: "哪吒",
+      confirm: true,
+    });
+    expect(result.characterName).toBe("哪吒");
+  });
+
+  it("应在 confirm=false 时抛出错误", () => {
+    expect(() =>
+      DeleteCharacterVoiceSchema.parse({
+        characterName: "哪吒",
         confirm: false as unknown as true,
       })
     ).toThrow();

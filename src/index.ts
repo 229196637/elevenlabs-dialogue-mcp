@@ -34,7 +34,6 @@ import {
   UpdateVoiceSettingsSchema, type UpdateVoiceSettingsParams,
   DeleteVoiceSchema, type DeleteVoiceParams,
   // 生成
-  TextToSpeechSchema, type TextToSpeechParams,
   TextToDialogueSchema, type TextToDialogueParams,
   DesignVoicePreviewsSchema, type DesignVoicePreviewsParams,
   CreateVoiceFromPreviewSchema, type CreateVoiceFromPreviewParams,
@@ -50,17 +49,31 @@ import {
   // 本地文件
   ListLocalAudioSchema, type ListLocalAudioParams,
   DeleteLocalAudioSchema, type DeleteLocalAudioParams,
+  // 角色映射表
+  SetCharacterVoiceSchema, type SetCharacterVoiceParams,
+  GetCharacterVoiceSchema, type GetCharacterVoiceParams,
+  ListCharacterVoicesSchema, type ListCharacterVoicesParams,
+  DeleteCharacterVoiceSchema, type DeleteCharacterVoiceParams,
 } from "./toolSchemas.js";
 import {
   getUser, getSubscription, listModels,
   listVoices, getVoice, getVoiceSettings,
   updateVoice, updateVoiceSettings, deleteVoice,
-  textToSpeech, convertDialogue, designVoicePreviews, createVoiceFromPreview,
+  convertDialogue, designVoicePreviews, createVoiceFromPreview,
   listHistory, getHistoryItem, downloadHistoryAudio,
   downloadHistoryItems, deleteHistoryItem,
   listSharedVoices, addSharedVoice,
 } from "./elevenlabsClient.js";
 import { writeAudioFile } from "./fileWriter.js";
+import { characterVoiceMap } from "./characterVoiceMap.js";
+
+/**
+ * 清洗文件名中的非法字符，替换为下划线。
+ * Windows 禁止的字符：\ / : * ? " < > |
+ */
+function sanitizeFilename(name: string): string {
+  return name.replace(/[\\/:*?"<>|]/g, "_");
+}
 
 // ---- 安全工具 ----
 
@@ -204,44 +217,27 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
 
     // === 音频生成 ===
     {
-      name: "elevenlabs_text_to_speech",
-      description: "单人文本转语音 (TTS)。使用指定音色将文本转为音频。",
-      inputSchema: {
-        type: "object",
-        properties: {
-          voiceId: { type: "string", description: "音色 ID" },
-          text: { type: "string", description: "要转换的文本" },
-          modelId: { type: "string", description: "模型，默认 eleven_multilingual_v2" },
-          languageCode: { type: "string", description: "ISO 639-1 语言代码" },
-          outputFormat: { type: "string", description: "输出格式，默认 mp3_44100_128" },
-          outputPath: { type: "string", description: "输出目录" },
-          seed: { type: "number", description: "随机种子" },
-          applyTextNormalization: { type: "string", enum: ["auto", "on", "off"], description: "文本归一化" },
-        },
-        required: ["voiceId", "text"],
-      },
-    },
-    {
       name: "elevenlabs_text_to_dialogue",
-      description: "将多段文本与指定 voice_id 合成对话音频。inputs 为 [{ text, voice_id }] 数组。",
+      description: "将多段文本与指定 voice_id 合成对话音频。inputs 为 [{ text, voice_id }] 或 [{ text, characterName }] 数组。characterName 需先通过 set_character_voice 配置映射。",
       inputSchema: {
         type: "object",
         properties: {
           inputs: {
             type: "array",
-            description: "对话输入项列表，每项包含 text 和 voice_id。总字符数建议不超过 2000。",
+            description: "对话输入项列表，每项包含 text 和 voice_id（或 characterName）。总字符数建议不超过 2000。",
             items: {
               type: "object",
               properties: {
                 text: { type: "string", description: "该说话人的文本，支持音频标签如 [cheerfully]" },
-                voice_id: { type: "string", description: "voice_id" },
+                voice_id: { type: "string", description: "voice_id（与 characterName 二选一）" },
+                characterName: { type: "string", description: "角色名（需先通过 set_character_voice 映射）" },
               },
-              required: ["text", "voice_id"],
+              required: ["text"],
             },
           },
           outputPath: { type: "string", description: "音频输出目录" },
-          modelId: { type: "string", description: "模型 ID，默认 eleven_v3" },
-          languageCode: { type: "string", description: "ISO 639-1 语言代码" },
+          modelId: { type: "string", description: "模型 ID，仅支持 eleven_v3（默认）。eleven_multilingual_v2 不支持 dialogue。" },
+          languageCode: { type: "string", description: "语言代码，默认 cmn（Chinese Mandarin / 普通话）" },
           outputFormat: { type: "string", description: "输出格式，默认 mp3_44100_128" },
           seed: { type: "number", description: "随机种子" },
           applyTextNormalization: { type: "string", enum: ["auto", "on", "off"], description: "文本归一化" },
@@ -251,14 +247,15 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     },
     {
       name: "elevenlabs_design_voice_previews",
-      description: "根据音色描述提示词生成音色预览。返回 generatedVoiceId 列表和预览音频路径。",
+      description: "根据音色描述提示词生成音色预览。传入 characterName 时，保存为 {角色名}预览_{序号}.mp3。返回 generatedVoiceId 列表和预览音频路径。",
       inputSchema: {
         type: "object",
         properties: {
           voiceDescription: { type: "string", description: "音色描述，20~1000 字符" },
           text: { type: "string", description: "预览用文本，100~1000 字符" },
           autoGenerateText: { type: "boolean", description: "是否自动生成预览文本，默认 true" },
-          modelId: { type: "string", enum: ["eleven_multilingual_ttv_v2", "eleven_ttv_v3"], description: "模型" },
+          characterName: { type: "string", description: "角色名，用于命名预览文件（可选）" },
+          modelId: { type: "string", enum: ["eleven_multilingual_ttv_v2", "eleven_ttv_v3"], description: "Voice Design 模型，默认 eleven_ttv_v3" },
           outputDir: { type: "string", description: "预览音频输出目录" },
           outputFormat: { type: "string", description: "音频输出格式" },
           seed: { type: "number", description: "随机种子" },
@@ -406,6 +403,51 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
         required: ["filename", "confirm"],
       },
     },
+
+    // === 角色映射表 ===
+    {
+      name: "elevenlabs_set_character_voice",
+      description: "设置角色名到 voiceId 的映射。如果已有则覆盖。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          characterName: { type: "string", description: "角色名称" },
+          voiceId: { type: "string", description: "音色 ID" },
+        },
+        required: ["characterName", "voiceId"],
+      },
+    },
+    {
+      name: "elevenlabs_get_character_voice",
+      description: "根据角色名查询对应的 voiceId。未找到返回 null。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          characterName: { type: "string", description: "角色名称" },
+        },
+        required: ["characterName"],
+      },
+    },
+    {
+      name: "elevenlabs_list_character_voices",
+      description: "列出所有角色名到 voiceId 的映射。",
+      inputSchema: {
+        type: "object",
+        properties: {},
+      },
+    },
+    {
+      name: "elevenlabs_delete_character_voice",
+      description: "删除指定角色名的映射。需要 confirm: true 确认。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          characterName: { type: "string", description: "角色名称" },
+          confirm: { type: "boolean", description: "必须为 true 确认删除" },
+        },
+        required: ["characterName", "confirm"],
+      },
+    },
   ],
 }));
 
@@ -440,8 +482,6 @@ server.setRequestHandler(
         return handleDeleteVoice(args as DeleteVoiceParams);
 
       // 生成
-      case "elevenlabs_text_to_speech":
-        return handleTextToSpeech(args as TextToSpeechParams);
       case "elevenlabs_text_to_dialogue":
         return handleTextToDialogue(args as TextToDialogueParams);
       case "elevenlabs_design_voice_previews":
@@ -472,6 +512,16 @@ server.setRequestHandler(
         return handleListLocalAudio(args as ListLocalAudioParams);
       case "elevenlabs_delete_local_audio":
         return handleDeleteLocalAudio(args as DeleteLocalAudioParams);
+
+      // 角色映射表
+      case "elevenlabs_set_character_voice":
+        return handleSetCharacterVoice(args as SetCharacterVoiceParams);
+      case "elevenlabs_get_character_voice":
+        return handleGetCharacterVoice(args as GetCharacterVoiceParams);
+      case "elevenlabs_list_character_voices":
+        return handleListCharacterVoices(args as ListCharacterVoicesParams);
+      case "elevenlabs_delete_character_voice":
+        return handleDeleteCharacterVoice(args as DeleteCharacterVoiceParams);
 
       default:
         throw new Error(`Unknown tool: ${name}`);
@@ -553,36 +603,29 @@ async function handleDeleteVoice(params: DeleteVoiceParams) {
 
 // ---- 处理器：生成 ----
 
-async function handleTextToSpeech(params: TextToSpeechParams) {
-  const validated = TextToSpeechSchema.parse(params);
-
-  const audioBuffer = await textToSpeech({
-    voiceId: validated.voiceId,
-    text: validated.text,
-    modelId: validated.modelId,
-    languageCode: validated.languageCode,
-    outputFormat: validated.outputFormat,
-    seed: validated.seed,
-    applyTextNormalization: validated.applyTextNormalization,
-  });
-
-  const timestamp = Date.now();
-  const ext = validated.outputFormat.startsWith("mp3") ? "mp3" : "wav";
-  const filename = `tts_${timestamp}.${ext}`;
-
-  const { audioPath, bytesWritten } = await writeAudioFile(
-    audioBuffer,
-    filename,
-    validated.outputPath
-  );
-
-  return jsonResult({ audioPath, bytesWritten, voiceId: validated.voiceId });
-}
-
 async function handleTextToDialogue(params: TextToDialogueParams) {
   const validated = TextToDialogueSchema.parse(params);
 
-  const totalChars = validated.inputs.reduce(
+  // 对每个输入项，解析 voice_id（优先直接传入，其次通过 characterName 查找）
+  const resolvedInputs = await Promise.all(
+    validated.inputs.map(async (item) => {
+      const voiceId = item.voice_id
+        ?? (item.characterName
+          ? await characterVoiceMap.resolveVoiceId(item.characterName)
+          : undefined);
+
+      if (!voiceId) {
+        const label = item.characterName ?? "(unnamed)";
+        throw new Error(
+          `Input for "${label}" must have voice_id or characterName. characterName requires a pre-configured mapping via elevenlabs_set_character_voice.`
+        );
+      }
+
+      return { text: item.text, voice_id: voiceId };
+    })
+  );
+
+  const totalChars = resolvedInputs.reduce(
     (sum, item) => sum + item.text.length,
     0
   );
@@ -593,7 +636,7 @@ async function handleTextToDialogue(params: TextToDialogueParams) {
   }
 
   const audioBuffer = await convertDialogue({
-    inputs: validated.inputs,
+    inputs: resolvedInputs,
     model_id: validated.modelId,
     language_code: validated.languageCode,
     output_format: validated.outputFormat,
@@ -614,6 +657,8 @@ async function handleTextToDialogue(params: TextToDialogueParams) {
   return jsonResult({
     audioPath,
     bytesWritten,
+    filename,
+    audioType: "dialogue_audio",
     modelId: validated.modelId,
     outputFormat: validated.outputFormat,
   });
@@ -634,9 +679,12 @@ async function handleDesignVoicePreviews(params: DesignVoicePreviewsParams) {
   });
 
   const previews = await Promise.all(
-    response.previews.map(async (preview) => {
+    response.previews.map(async (preview, index) => {
       const audioBuffer = Buffer.from(preview.audio_base_64, "base64");
-      const filename = `voice_preview_${preview.generated_voice_id}.mp3`;
+      // 有 characterName 时使用 "{角色名}预览_{序号}"，否则沿用旧规则
+      const filename = validated.characterName
+        ? `${sanitizeFilename(validated.characterName)}预览_${index + 1}.mp3`
+        : `voice_preview_${preview.generated_voice_id}.mp3`;
       const { audioPath } = await writeAudioFile(
         audioBuffer,
         filename,
@@ -645,6 +693,8 @@ async function handleDesignVoicePreviews(params: DesignVoicePreviewsParams) {
       return {
         generatedVoiceId: preview.generated_voice_id,
         audioPath,
+        filename,
+        audioType: "voice_preview",
       };
     })
   );
@@ -789,6 +839,42 @@ async function handleDeleteLocalAudio(params: DeleteLocalAudioParams) {
 
   await fs.unlink(resolvedPath);
   return jsonResult({ deleted: resolvedPath });
+}
+
+// ---- 处理器：角色映射表 ----
+
+async function handleSetCharacterVoice(params: SetCharacterVoiceParams) {
+  const validated = SetCharacterVoiceSchema.parse(params);
+  await characterVoiceMap.set(validated.characterName, validated.voiceId);
+  return jsonResult({
+    characterName: validated.characterName,
+    voiceId: validated.voiceId,
+  });
+}
+
+async function handleGetCharacterVoice(params: GetCharacterVoiceParams) {
+  const validated = GetCharacterVoiceSchema.parse(params);
+  const voiceId = await characterVoiceMap.get(validated.characterName);
+  return jsonResult({
+    characterName: validated.characterName,
+    voiceId: voiceId ?? null,
+  });
+}
+
+async function handleListCharacterVoices(_params: ListCharacterVoicesParams) {
+  const record = await characterVoiceMap.list();
+  return jsonResult({ mappings: record, count: Object.keys(record).length });
+}
+
+async function handleDeleteCharacterVoice(params: DeleteCharacterVoiceParams) {
+  const validated = DeleteCharacterVoiceSchema.parse(params);
+  const deleted = await characterVoiceMap.delete(validated.characterName);
+  if (!deleted) {
+    throw new Error(
+      `Character "${validated.characterName}" not found in voice mapping.`
+    );
+  }
+  return jsonResult({ deleted: validated.characterName });
 }
 
 // ---- 启动 ----

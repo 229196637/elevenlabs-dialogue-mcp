@@ -216,35 +216,6 @@ export async function deleteVoice(voiceId: string): Promise<unknown> {
 
 // ---- 音频生成 ----
 
-/** Text to Speech：单人文本转语音 */
-export async function textToSpeech(params: {
-  voiceId: string;
-  text: string;
-  modelId?: string;
-  languageCode?: string;
-  outputFormat?: string;
-  seed?: number;
-  applyTextNormalization?: "auto" | "on" | "off";
-}): Promise<Buffer> {
-  const qs = new URLSearchParams();
-  if (params.outputFormat) qs.set("output_format", params.outputFormat);
-  const qsStr = qs.toString();
-  const url = `${BASE_URL}/v1/text-to-speech/${params.voiceId}${
-    qsStr ? "?" + qsStr : ""
-  }`;
-  return apiPostBinary(
-    url,
-    {
-      text: params.text,
-      model_id: params.modelId ?? "eleven_multilingual_v2",
-      language_code: params.languageCode,
-      seed: params.seed,
-      apply_text_normalization: params.applyTextNormalization ?? "auto",
-    },
-    "Text to Speech"
-  );
-}
-
 /** Text to Dialogue：多人对话音频 */
 export async function convertDialogue(params: {
   inputs: DialogueInput[];
@@ -254,11 +225,15 @@ export async function convertDialogue(params: {
   seed?: number;
   apply_text_normalization?: "auto" | "on" | "off";
 }): Promise<Buffer> {
-  return apiPostBinary(
-    `${BASE_URL}/v1/text-to-dialogue/convert`,
-    params,
-    "Text to Dialogue"
-  );
+  const qs = new URLSearchParams();
+  if (params.output_format) qs.set("output_format", params.output_format);
+  const qsStr = qs.toString();
+  const url = `${BASE_URL}/v1/text-to-dialogue${
+    qsStr ? "?" + qsStr : ""
+  }`;
+  // output_format 是 query 参数，不在 body 中
+  const { output_format, ...bodyParams } = params;
+  return apiPostBinary(url, bodyParams, "Text to Dialogue");
 }
 
 /** Voice Design：生成音色预览 */
