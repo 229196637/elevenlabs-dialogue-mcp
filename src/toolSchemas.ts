@@ -128,7 +128,10 @@ export type DesignVoicePreviewsParams = z.infer<
 export const CreateVoiceFromPreviewSchema = z.object({
   generatedVoiceId: z.string().min(1, "generatedVoiceId must not be empty"),
   voiceName: z.string().min(1, "voiceName must not be empty"),
-  voiceDescription: z.string().optional(),
+  voiceDescription: z
+    .string()
+    .min(20, "voiceDescription must be at least 20 characters")
+    .max(1000, "voiceDescription must be at most 1000 characters"),
 });
 export type CreateVoiceFromPreviewParams = z.infer<
   typeof CreateVoiceFromPreviewSchema
@@ -137,7 +140,7 @@ export type CreateVoiceFromPreviewParams = z.infer<
 export const SelectVoicePreviewSchema = z.object({
   previewSessionId: z.string().min(1, "previewSessionId must not be empty"),
   previewIndex: z.number().int().min(1).max(3),
-  voiceName: z.string().min(1, "voiceName must not be empty"),
+  voiceName: z.string().optional(),
   voiceDescription: z.string().optional(),
 });
 export type SelectVoicePreviewParams = z.infer<

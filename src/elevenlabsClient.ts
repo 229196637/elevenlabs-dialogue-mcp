@@ -261,7 +261,7 @@ export async function createVoiceFromPreview(params: {
   generated_voice_id: string;
 }): Promise<{ voice_id: string }> {
   return apiPost(
-    `${BASE_URL}/v1/text-to-voice/create`,
+    `${BASE_URL}/v1/text-to-voice`,
     params,
     "Create Voice"
   );

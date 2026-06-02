@@ -263,29 +263,29 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     },
     {
       name: "elevenlabs_create_voice_from_preview",
-      description: "将选中的 generatedVoiceId 添加到 Voice Library，返回正式 voiceId。",
+      description: "将选中的 generatedVoiceId 添加到 Voice Library，返回正式 voiceId。voiceDescription 必填（20~1000 字符）。",
       inputSchema: {
         type: "object",
         properties: {
           generatedVoiceId: { type: "string", description: "从 design_voice_previews 返回的 generatedVoiceId" },
           voiceName: { type: "string", description: "音色名称" },
-          voiceDescription: { type: "string", description: "音色描述（可选）" },
+          voiceDescription: { type: "string", description: "音色描述（必填，20~1000 字符）" },
         },
-        required: ["generatedVoiceId", "voiceName"],
+        required: ["generatedVoiceId", "voiceName", "voiceDescription"],
       },
     },
     {
       name: "elevenlabs_select_voice_preview",
-      description: "从 design_voice_previews 生成的预览中选择一个（按 previewIndex），创建正式音色。",
+      description: "从 design_voice_previews 生成的预览中选择一个（按 previewIndex），创建正式音色。voiceName 和 voiceDescription 可选，不传时自动从预览会话中补齐。",
       inputSchema: {
         type: "object",
         properties: {
           previewSessionId: { type: "string", description: "从 design_voice_previews 返回的 previewSessionId" },
           previewIndex: { type: "number", description: "选择第几个预览（1/2/3）" },
-          voiceName: { type: "string", description: "音色名称" },
-          voiceDescription: { type: "string", description: "音色描述（可选）" },
+          voiceName: { type: "string", description: "音色名称（可选，默认用角色名或 Voice Preview N）" },
+          voiceDescription: { type: "string", description: "音色描述（可选，默认用预览时的描述）" },
         },
-        required: ["previewSessionId", "previewIndex", "voiceName"],
+        required: ["previewSessionId", "previewIndex"],
       },
     },
 
@@ -687,15 +687,31 @@ async function handleSelectVoicePreview(params: SelectVoicePreviewParams) {
     validated.previewIndex
   );
 
+  // 从缓存 session 中读取完整信息（含 characterName、voiceDescription）
+  const session = await voicePreviewSelection.getSession(
+    validated.previewSessionId
+  );
+
+  // 自动补齐 voiceName：优先用传入值，其次用 characterName，最后用默认名称
+  const voiceName = validated.voiceName
+    ?? session?.characterName
+    ?? `Voice Preview ${validated.previewIndex}`;
+
+  // 自动补齐 voiceDescription：优先用传入值，其次用创建预览时保存的描述
+  const voiceDescription = validated.voiceDescription
+    ?? session?.voiceDescription
+    ?? "Voice created from preview";
+
   const response = await createVoiceFromPreview({
-    voice_name: validated.voiceName,
-    voice_description: validated.voiceDescription,
+    voice_name: voiceName,
+    voice_description: voiceDescription,
     generated_voice_id: entry.generatedVoiceId,
   });
 
   return jsonResult({
     voiceId: response.voice_id,
-    voiceName: validated.voiceName,
+    voiceName,
+    voiceDescription,
     previewIndex: validated.previewIndex,
     previewSessionId: validated.previewSessionId,
   });

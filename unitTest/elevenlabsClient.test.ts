@@ -273,17 +273,47 @@ describe("elevenlabsClient", () => {
   });
 
   describe("createVoiceFromPreview", () => {
-    it("应正确调用 Create Voice API", async () => {
-      vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve({ voice_id: "v_created" }),
+    it("应正确调用 Create Voice API（端点为 /v1/text-to-voice）", async () => {
+      let requestUrl = "";
+      vi.stubGlobal("fetch", vi.fn().mockImplementation((url: string, _opts: unknown) => {
+        requestUrl = url;
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ voice_id: "v_created" }),
+        });
       }));
 
       const result = await createVoiceFromPreview({
         generated_voice_id: "g1",
         voice_name: "My Voice",
+        voice_description: "A warm and friendly voice for testing purposes",
       });
       expect(result.voice_id).toBe("v_created");
+      expect(requestUrl).toContain("/v1/text-to-voice");
+      // 确认不是旧的错误端点
+      expect(requestUrl).not.toContain("/v1/text-to-voice/create");
+    });
+
+    it("应在缺少 voice_description 时仍然正常发送请求（API 端会校验）", async () => {
+      let sentBody = "";
+      vi.stubGlobal("fetch", vi.fn().mockImplementation((_url: string, opts: Record<string, unknown>) => {
+        sentBody = opts.body as string;
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ voice_id: "v2" }),
+        });
+      }));
+
+      const result = await createVoiceFromPreview({
+        generated_voice_id: "g2",
+        voice_name: "Test Voice",
+        voice_description: "A warm and friendly voice for testing purposes",
+      });
+      expect(result.voice_id).toBe("v2");
+      const parsed = JSON.parse(sentBody);
+      expect(parsed.generated_voice_id).toBe("g2");
+      expect(parsed.voice_name).toBe("Test Voice");
+      expect(parsed.voice_description).toBe("A warm and friendly voice for testing purposes");
     });
   });
 

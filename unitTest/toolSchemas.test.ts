@@ -214,24 +214,44 @@ describe("DesignVoicePreviewsSchema", () => {
 });
 
 describe("CreateVoiceFromPreviewSchema", () => {
-  it("应通过合法参数的校验", () => {
+  it("应通过合法参数的校验（含 voiceDescription）", () => {
     const result = CreateVoiceFromPreviewSchema.parse({
       generatedVoiceId: "gen_abc123",
       voiceName: "My Custom Voice",
+      voiceDescription: "A warm and friendly female voice for narration",
     });
     expect(result.generatedVoiceId).toBe("gen_abc123");
     expect(result.voiceName).toBe("My Custom Voice");
+    expect(result.voiceDescription).toBe("A warm and friendly female voice for narration");
+  });
+
+  it("应在缺少 voiceDescription 时抛出错误", () => {
+    expect(() =>
+      CreateVoiceFromPreviewSchema.parse({
+        generatedVoiceId: "gen_abc123",
+        voiceName: "My Voice",
+      })
+    ).toThrow();
   });
 });
 
 describe("SelectVoicePreviewSchema", () => {
-  it("应通过合法参数的校验", () => {
+  it("应通过合法参数的校验（只传必填字段）", () => {
     const result = SelectVoicePreviewSchema.parse({
       previewSessionId: "abc12345",
       previewIndex: 2,
-      voiceName: "My Voice",
     });
     expect(result.previewIndex).toBe(2);
+    expect(result.voiceName).toBeUndefined();
+  });
+
+  it("应接受可选的 voiceName", () => {
+    const result = SelectVoicePreviewSchema.parse({
+      previewSessionId: "abc12345",
+      previewIndex: 1,
+      voiceName: "My Voice",
+    });
+    expect(result.voiceName).toBe("My Voice");
   });
 
   it("应在 previewIndex 超出范围时抛出错误", () => {
@@ -239,7 +259,6 @@ describe("SelectVoicePreviewSchema", () => {
       SelectVoicePreviewSchema.parse({
         previewSessionId: "abc12345",
         previewIndex: 5,
-        voiceName: "v",
       })
     ).toThrow();
   });
