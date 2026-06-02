@@ -19,6 +19,7 @@ import {
   TextToDialogueSchema,
   DesignVoicePreviewsSchema,
   CreateVoiceFromPreviewSchema,
+  SelectVoicePreviewSchema,
   // 历史
   ListHistorySchema,
   GetHistoryItemSchema,
@@ -31,11 +32,6 @@ import {
   // 本地文件
   ListLocalAudioSchema,
   DeleteLocalAudioSchema,
-  // 角色映射表
-  SetCharacterVoiceSchema,
-  GetCharacterVoiceSchema,
-  ListCharacterVoicesSchema,
-  DeleteCharacterVoiceSchema,
 } from "../src/toolSchemas.js";
 
 // ---- 账户与模型 ----
@@ -156,7 +152,7 @@ describe("DeleteVoiceSchema", () => {
 // ---- 生成 ----
 
 describe("TextToDialogueSchema", () => {
-  it("应通过合法参数的校验（voice_id）", () => {
+  it("应通过合法参数的校验", () => {
     const result = TextToDialogueSchema.parse({
       inputs: [{ text: "Hello", voice_id: "voice123" }],
     });
@@ -165,12 +161,10 @@ describe("TextToDialogueSchema", () => {
     expect(result.languageCode).toBe("cmn");
   });
 
-  it("应通过合法参数的校验（characterName）", () => {
-    const result = TextToDialogueSchema.parse({
-      inputs: [{ text: "你好", characterName: "哪吒" }],
-    });
-    expect(result.inputs).toHaveLength(1);
-    expect(result.inputs[0].characterName).toBe("哪吒");
+  it("应在缺少 voice_id 时抛出错误", () => {
+    expect(() =>
+      TextToDialogueSchema.parse({ inputs: [{ text: "Hello" }] })
+    ).toThrow();
   });
 
   it("应在 inputs 为空时抛出错误", () => {
@@ -227,6 +221,27 @@ describe("CreateVoiceFromPreviewSchema", () => {
     });
     expect(result.generatedVoiceId).toBe("gen_abc123");
     expect(result.voiceName).toBe("My Custom Voice");
+  });
+});
+
+describe("SelectVoicePreviewSchema", () => {
+  it("应通过合法参数的校验", () => {
+    const result = SelectVoicePreviewSchema.parse({
+      previewSessionId: "abc12345",
+      previewIndex: 2,
+      voiceName: "My Voice",
+    });
+    expect(result.previewIndex).toBe(2);
+  });
+
+  it("应在 previewIndex 超出范围时抛出错误", () => {
+    expect(() =>
+      SelectVoicePreviewSchema.parse({
+        previewSessionId: "abc12345",
+        previewIndex: 5,
+        voiceName: "v",
+      })
+    ).toThrow();
   });
 });
 
@@ -365,64 +380,6 @@ describe("DeleteLocalAudioSchema", () => {
     expect(() =>
       DeleteLocalAudioSchema.parse({
         filename: "test.mp3",
-        confirm: false as unknown as true,
-      })
-    ).toThrow();
-  });
-});
-
-// ---- 角色映射表 ----
-
-describe("SetCharacterVoiceSchema", () => {
-  it("应通过合法参数的校验", () => {
-    const result = SetCharacterVoiceSchema.parse({
-      characterName: "哪吒",
-      voiceId: "v_nezha",
-    });
-    expect(result.characterName).toBe("哪吒");
-    expect(result.voiceId).toBe("v_nezha");
-  });
-
-  it("应在缺少字段时抛出错误", () => {
-    expect(() =>
-      SetCharacterVoiceSchema.parse({ characterName: "哪吒" })
-    ).toThrow();
-    expect(() =>
-      SetCharacterVoiceSchema.parse({ voiceId: "v1" })
-    ).toThrow();
-  });
-});
-
-describe("GetCharacterVoiceSchema", () => {
-  it("应通过合法参数的校验", () => {
-    const result = GetCharacterVoiceSchema.parse({ characterName: "哪吒" });
-    expect(result.characterName).toBe("哪吒");
-  });
-
-  it("应在缺少 characterName 时抛出错误", () => {
-    expect(() => GetCharacterVoiceSchema.parse({})).toThrow();
-  });
-});
-
-describe("ListCharacterVoicesSchema", () => {
-  it("应接受空对象", () => {
-    expect(() => ListCharacterVoicesSchema.parse({})).not.toThrow();
-  });
-});
-
-describe("DeleteCharacterVoiceSchema", () => {
-  it("应在 confirm=true 时通过", () => {
-    const result = DeleteCharacterVoiceSchema.parse({
-      characterName: "哪吒",
-      confirm: true,
-    });
-    expect(result.characterName).toBe("哪吒");
-  });
-
-  it("应在 confirm=false 时抛出错误", () => {
-    expect(() =>
-      DeleteCharacterVoiceSchema.parse({
-        characterName: "哪吒",
         confirm: false as unknown as true,
       })
     ).toThrow();

@@ -6,11 +6,10 @@ import { z } from "zod";
 
 // ---- 通用约束 ----
 
-/** 对话输入项。支持 voice_id 或 characterName 之一 */
+/** 对话输入项 */
 const DialogueInputSchema = z.object({
   text: z.string().min(1, "text must not be empty"),
-  voice_id: z.string().optional(),
-  characterName: z.string().optional(),
+  voice_id: z.string().min(1, "voice_id must not be empty"),
 });
 
 // ---- 账户与模型 ----
@@ -135,6 +134,16 @@ export type CreateVoiceFromPreviewParams = z.infer<
   typeof CreateVoiceFromPreviewSchema
 >;
 
+export const SelectVoicePreviewSchema = z.object({
+  previewSessionId: z.string().min(1, "previewSessionId must not be empty"),
+  previewIndex: z.number().int().min(1).max(3),
+  voiceName: z.string().min(1, "voiceName must not be empty"),
+  voiceDescription: z.string().optional(),
+});
+export type SelectVoicePreviewParams = z.infer<
+  typeof SelectVoicePreviewSchema
+>;
+
 // ---- 生成历史 ----
 
 export const ListHistorySchema = z.object({
@@ -225,28 +234,4 @@ export const DeleteLocalAudioSchema = z.object({
 });
 export type DeleteLocalAudioParams = z.infer<typeof DeleteLocalAudioSchema>;
 
-// ---- 角色映射表 ----
 
-export const SetCharacterVoiceSchema = z.object({
-  characterName: z.string().min(1, "characterName must not be empty"),
-  voiceId: z.string().min(1, "voiceId must not be empty"),
-});
-export type SetCharacterVoiceParams = z.infer<typeof SetCharacterVoiceSchema>;
-
-export const GetCharacterVoiceSchema = z.object({
-  characterName: z.string().min(1, "characterName must not be empty"),
-});
-export type GetCharacterVoiceParams = z.infer<typeof GetCharacterVoiceSchema>;
-
-export const ListCharacterVoicesSchema = z.object({});
-export type ListCharacterVoicesParams = z.infer<typeof ListCharacterVoicesSchema>;
-
-export const DeleteCharacterVoiceSchema = z.object({
-  characterName: z.string().min(1, "characterName must not be empty"),
-  confirm: z.literal(true, {
-    errorMap: () => ({
-      message: "confirm must be true to delete a character voice mapping",
-    }),
-  }),
-});
-export type DeleteCharacterVoiceParams = z.infer<typeof DeleteCharacterVoiceSchema>;
